@@ -4,6 +4,7 @@
 #include "game_functions.h"
 #include "game_packets.h"
 #include "string_util.h"
+#include "weave.h"
 #include "zeal.h"
 
 #include "chat_helper.h"
@@ -15,6 +16,7 @@ bool AutoMonk::start(const std::vector<std::string>& arguments) {
   state = State::On;
   clickies = false;
   stop_on_hit = false;
+  weave_enabled = false;
   for (const auto& arg : arguments) {
     if (Zeal::String::compare_insensitive(arg, "clickies")) {
       clickies = true;
@@ -24,9 +26,21 @@ bool AutoMonk::start(const std::vector<std::string>& arguments) {
       stop_on_hit = true;
       break;
     }
+    if (Zeal::String::compare_insensitive(arg, "weave")) {
+      weave_enabled = true;
+      break;
+    }
+  }
+
+  if (weave_enabled) {
+    ZealService::get_instance()->weave->enable();
   }
 
   return find_hotbuttons();
+}
+
+AutoMonk::~AutoMonk() {
+  if (weave_enabled) ZealService::get_instance()->weave->disable();
 }
 
 bool AutoMonk::find_hotbuttons() {

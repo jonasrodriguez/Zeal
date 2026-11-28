@@ -11,7 +11,7 @@
 class AutoMonk : public IAutoMelee {
  public:
   AutoMonk() = default;
-  ~AutoMonk() override = default;
+  ~AutoMonk() override;
 
   bool start(const std::vector<std::string> &arguments) override;
   void tick() override;
@@ -29,6 +29,7 @@ class AutoMonk : public IAutoMelee {
 
   bool clickies = false;
   bool stop_on_hit = false;
+  bool weave_enabled = false;
 
   int kick_slot = -1;
   int clickies_slot = -1;

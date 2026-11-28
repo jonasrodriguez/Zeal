@@ -78,6 +78,7 @@
 #include "chetotarget.h"
 #include "chetofind.h"
 #include "sentry.h"
+#include "weave.h"
 
 // Raid
 #include "autochain.h"
@@ -211,6 +212,7 @@ ZealService::ZealService() {
   cheto_target = MakeCheckedUnique(ChetoTarget);
   cheto_find = MakeCheckedUnique(ChetoFind);
   sentry = MakeCheckedUnique(Sentry);
+  weave = MakeCheckedUnique(Weave);
 
   // Raid
   autochain = MakeCheckedUnique(AutoChain);

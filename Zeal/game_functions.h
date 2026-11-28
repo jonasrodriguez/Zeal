@@ -301,6 +301,14 @@ int find_use_item_by_name(const std::string &partial_name, bool check_bags);
 bool is_valid_item_to_use(const Zeal::GameStructures::GAMEITEMINFO *item, bool is_equipped, bool print_error = false);
 bool use_item(int item_index, bool quiet = false, Zeal::GameStructures::GAMEITEMINFO **out_item = nullptr);
 Zeal::GameStructures::GAMEITEMINFO *get_inventory_item_from_global_slot_id(int slot_id, bool print_error = false);
+// Finds an empty inventory slot (bag or primary pack slot) that `item` can be stored in.
+// Scans a preferred bag first (1-based pack slot, 0 = none), then any bag last->first, then the
+// primary pack slots. Slots listed in `reserved_slots` are skipped. Returns the global slot id or -1.
+int find_empty_inventory_slot(Zeal::GameStructures::GAMECHARINFO *char_info, Zeal::GameStructures::GAMEITEMINFO *item,
+                              const std::vector<int> &reserved_slots = std::vector<int>(), int preferred_bag_slot = 0);
+// Returns the milliseconds remaining until the next primary (mainhand) auto-attack swing, haste
+// applied, or 0 if the swing timer is idle/ready. Mirrors the mainhand logic of the attack gauge.
+int get_primary_swing_time_left_ms();
 enum class SortType { Ascending, Descending, Toggle };
 void sort_list_wnd(Zeal::GameUI::ListWnd *list_wnd, int sort_column, SortType sort_type = SortType::Ascending);
 short total_spell_affects(Zeal::GameStructures::GAMECHARINFO *char_info, BYTE affect_type, BYTE a3,

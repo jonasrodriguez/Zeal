@@ -108,6 +108,7 @@ class ZealService {
   std::unique_ptr<class ChetoTarget> cheto_target = nullptr;
   std::unique_ptr<class ChetoFind> cheto_find = nullptr;
   std::unique_ptr<class Sentry> sentry = nullptr;
+  std::unique_ptr<class Weave> weave = nullptr;
 
   // Raid
   std::unique_ptr<class AutoChain> autochain = nullptr;

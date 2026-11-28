@@ -521,12 +521,12 @@ Zeal::GameStructures::ActorLocation get_actor_location(int actor) {
   Zeal::GameStructures::ActorLocation actor_loc{};
   int *r = (int *)&actor_loc;
   __asm
-  {
+      {
 				push r
 				push actor
 				call addr
 				add esp, 0x8
-  }
+      }
 
   return actor_loc;
 }
@@ -662,7 +662,7 @@ bool CanIHitTarget(float dist) {
 bool do_attack(uint8_t type, uint8_t p2) {
   return reinterpret_cast<bool(__thiscall *)(Zeal::GameStructures::Entity * player, uint8_t type, uint8_t p2,
                                              Zeal::GameStructures::Entity * target)>(0x50A0F8)(get_self(), type, p2,
-                                                                                               get_target());
+                                                                                              get_target());
 }
 
 void do_who(const char *query) {
@@ -2255,6 +2255,60 @@ Zeal::GameStructures::GAMEITEMINFO *get_inventory_item_from_global_slot_id(int s
                            bag_index + 1);
 
   return item;
+}
+
+int find_empty_inventory_slot(Zeal::GameStructures::GAMECHARINFO *char_info, Zeal::GameStructures::GAMEITEMINFO *item,
+                              const std::vector<int> &reserved_slots, int preferred_bag_slot) {
+  if (!char_info || !item) return -1;
+
+  auto is_reserved = [&reserved_slots](int slot) {
+    return std::find(reserved_slots.begin(), reserved_slots.end(), slot) != reserved_slots.end();
+  };
+
+  // Check for space inside the "preferred bag" if set to a valid value (1-based pack slot).
+  if (preferred_bag_slot > 0 && preferred_bag_slot <= GAME_NUM_INVENTORY_PACK_SLOTS) {
+    int start_index = GAME_CONTAINER_SLOTS_START + GAME_NUM_CONTAINER_SLOTS * (preferred_bag_slot - 1);
+    for (int slot = start_index; slot < start_index + GAME_NUM_CONTAINER_SLOTS; ++slot) {
+      if (!is_reserved(slot) && can_go_in_inventory_slot_id(item, slot, true)) return slot;
+    }
+  }
+
+  // Look for a spot inside any bag, from last to first to keep gear separate from auto-inventory loot.
+  for (int slot = GAME_CONTAINER_SLOTS_END; slot >= GAME_CONTAINER_SLOTS_START; --slot) {
+    if (!is_reserved(slot) && can_go_in_inventory_slot_id(item, slot, true)) return slot;
+  }
+
+  // If no bag can hold the item, look for an empty primary pack slot.
+  for (int slot = GAME_PACKS_SLOTS_END; slot >= GAME_PACKS_SLOTS_START; --slot) {
+    if (!is_reserved(slot) && can_go_in_inventory_slot_id(item, slot, true)) return slot;
+  }
+
+  return -1;
+}
+
+int get_primary_swing_time_left_ms() {
+  // Mainhand portion of get_attack_timer_gauge() (labels.cpp). The skilldict table at 0x007f7aec
+  // and the ready flag at 0x007cd844 come from the client's DoProcessTime().
+  auto self = get_self();
+  auto actor_info = self ? self->ActorInfo : nullptr;
+  auto char_info = get_char_info();
+  bool ready_to_attack = *reinterpret_cast<bool *>(0x007cd844);  // 0 = attacking, 1 = ready/idle.
+  if (!self || !actor_info || !char_info || ready_to_attack) return 0;
+
+  UINT attack_delay = 0;
+  auto primary_item = char_info->InventoryItem[12];        // Primary slot (global slot 13).
+  if (!primary_item || !primary_item->Common.AttackDelay)  // No weapon or not a weapon -> fists.
+    attack_delay = get_hand_to_hand_delay() * 100;
+  else if (primary_item->Common.Skill < 6 || primary_item->Common.Skill == 0x2d)
+    attack_delay = primary_item->Common.AttackDelay * 100;
+  else if (primary_item->Common.Skill == 0x16)  // Hand-to-hand skilldict lookup.
+    attack_delay = reinterpret_cast<UINT **>(0x007f7aec)[primary_item->Common.AttackDelay][1];
+
+  if (attack_delay) attack_delay = self->ModifyAttackSpeed(attack_delay, false);
+
+  UINT delay_time = get_game_time() - actor_info->AttackTimer;
+  if (attack_delay == 0 || attack_delay <= delay_time) return 0;
+  return static_cast<int>(attack_delay - delay_time);
 }
 
 // Returns an item from the global slot_id if it is ready to use (click activated) otherwise nullptr.

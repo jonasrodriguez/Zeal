@@ -176,6 +176,7 @@
     <ClInclude Include="ui_skin.h" />
     <ClInclude Include="ui_zoneselect.h" />
     <ClInclude Include="utils.h" />
+    <ClInclude Include="weave.h" />
     <ClInclude Include="zeal_settings.h" />
     <ClInclude Include="zone_map.h" />
     <ClInclude Include="miniz.h" />
@@ -273,7 +274,7 @@
     <ClCompile Include="hide_ui_cursor.cpp" />
     <ClCompile Include="items.cpp" />
     <ClCompile Include="music.cpp" />
-	<ClCompile Include="sentry.cpp" />
+    <ClCompile Include="sentry.cpp" />
     <ClCompile Include="spell_helper.cpp" />
     <ClCompile Include="position_helper.cpp" />
     <ClCompile Include="raid_bars.cpp" />
@@ -290,6 +291,7 @@
     <ClCompile Include="ui_skin.cpp" />
     <ClCompile Include="ui_zoneselect.cpp" />
     <ClCompile Include="utils.cpp" />
+    <ClCompile Include="weave.cpp" />
     <ClCompile Include="zeal_settings.cpp" />
     <ClCompile Include="zone_map.cpp" />
     <ClCompile Include="miniz.c" />

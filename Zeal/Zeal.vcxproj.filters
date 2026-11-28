@@ -450,6 +450,12 @@
     <ClInclude Include="button_helper.h">
       <Filter>Header Files\helpers</Filter>
     </ClInclude>
+    <ClInclude Include="assist_target.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="weave.h">
+      <Filter>Header Files\juank\helpers</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp">
@@ -689,7 +695,7 @@
     <ClCompile Include="bandolier.cpp">
       <Filter>Source Files\hooks</Filter>
     </ClCompile>
- <ClCompile Include="position_helper.cpp">
+    <ClCompile Include="position_helper.cpp">
       <Filter>Source Files\helpers</Filter>
     </ClCompile>
     <ClCompile Include="autoranger.cpp">
@@ -756,16 +762,19 @@
       <Filter>Source Files\juank\helpers</Filter>
     </ClCompile>
     <ClCompile Include="get_behind.cpp">
-      <Filter>Source Files\juank\helpers</Filter>	
-	</ClCompile> 
+      <Filter>Source Files\juank\helpers</Filter>
+    </ClCompile>
     <ClCompile Include="mouseover_display.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="button_helper.cpp">
       <Filter>Source Files\helpers</Filter>
-    </ClCompile>	
+    </ClCompile>
     <ClCompile Include="spell_effects.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="weave.cpp">
+      <Filter>Source Files\juank\helpers</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
