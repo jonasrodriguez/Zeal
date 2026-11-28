@@ -204,7 +204,7 @@ void AutoCombine::trigger_combine_packet(Zeal::GameUI::ContainerWnd *wnd) {
     pkt.iteminslot[i] = item ? static_cast<int16_t>(item->ID) : 0;
   }
 
-  Zeal::Game::send_message(kOpTradeSkillCombine, reinterpret_cast<int *>(&pkt), sizeof(pkt), 0);
+  Zeal::Game::send_message(kOpTradeSkillCombine, reinterpret_cast<char *>(&pkt), sizeof(pkt), 0);
 }
 
 bool AutoCombine::trigger_combine() {
