@@ -470,7 +470,7 @@ void ZealService::AddCommands() {
             memset(&tmp, 0, sizeof(tmp));
             strcpy_s(tmp.CorpseName, 30, Zeal::Game::get_target()->Name);
             strcpy_s(tmp.DraggerName, 30, Zeal::Game::get_self()->Name);
-            Zeal::Game::send_message(Zeal::Packets::opcodes::CorpseDrag, (int *)&tmp, sizeof(tmp), 0);
+            Zeal::Game::send_message(Zeal::Packets::opcodes::CorpseDrag, (char *)&tmp, sizeof(tmp), 0);
           } else if (nearest)
             Zeal::Game::print_chat("No corpse found nearby to drag.");
           else
@@ -490,7 +490,7 @@ void ZealService::AddCommands() {
                            memset(&tmp, 0, sizeof(tmp));
                            strcpy_s(tmp.CorpseName, 30, Zeal::Game::get_target()->Name);
                            strcpy_s(tmp.DraggerName, 30, Zeal::Game::get_self()->Name);
-                           Zeal::Game::send_message(Zeal::Packets::opcodes::CorpseDrop, (int *)&tmp, sizeof(tmp), 0);
+                           Zeal::Game::send_message(Zeal::Packets::opcodes::CorpseDrop, (char *)&tmp, sizeof(tmp), 0);
                          } else
                            Zeal::Game::print_chat("Need to target a corpse to /drop (or use /drop all)");
                          return true;  // return true to stop the game from processing any further on this command,
@@ -513,7 +513,7 @@ void ZealService::AddCommands() {
                              memset(&tmp, 0, sizeof(tmp));
                              tmp.from_id = Zeal::Game::get_self()->SpawnId;
                              tmp.to_id = Zeal::Game::get_target()->SpawnId;
-                             Zeal::Game::send_message(Zeal::Packets::opcodes::RequestTrade, (int *)&tmp, sizeof(tmp),
+                             Zeal::Game::send_message(Zeal::Packets::opcodes::RequestTrade, (char *)&tmp, sizeof(tmp),
                                                       0);
                            }
                          }
@@ -723,7 +723,7 @@ void ZealService::AddCommands() {
                      "Note: The spell_ac value is an internal calc from the database. Sites like pqdi already include "
                      "the /4.");
           print_chat(CHANNEL_MYSTATS, "Avoidance: modifies probability of taking zero damage");
-          print_chat(CHANNEL_MYSTATS, "Avoidance ~= (defense_skill*400/225 + 36 + (min(200,agi)-75)*2/15)*(1+AA_pct)");
+          print_chat(CHANNEL_MYSTATS, "Avoidance ~= (defense_skill*400/225 + 36 + (min(200,agi)-75)*2/15)*(1+AA_pct) + item_mod2_avoidance");
           print_chat(CHANNEL_MYSTATS, "To Hit: sets probability of hitting based on to hit vs avoidance");
           print_chat(CHANNEL_MYSTATS, "To Hit ~= 7 + offense_skill + weap_skill + bonuses (item, spell, AA)");
           print_chat(CHANNEL_MYSTATS, "Offense: impacts both mitigation factor and damage multiplier");
@@ -774,6 +774,7 @@ void ZealService::AddCommands() {
                      Zeal::Game::get_avoidance(true));  // Includes combat_agility.
           Zeal::Game::print_melee_attack_stats(true, nullptr, CHANNEL_MYSTATS);
           Zeal::Game::print_melee_attack_stats(false, nullptr, CHANNEL_MYSTATS);
+          Zeal::Game::print_mod2_stats(CHANNEL_MYSTATS);
         } else
           print_chat(CHANNEL_MYSTATS, "Usage: /mystats, /mystats info, /mystats <item_id>, /mystats <item_link>");
 
@@ -1099,8 +1100,7 @@ void ZealService::AddBinds() {
   });
   binds_hook->add_bind(252, "Assist Refresh", "AssistRefresh", key_category::Target, [this](int key_down) {
     if (key_down && !Zeal::Game::GameInternal::UI_ChatInputCheck())
-      // Suppressed: updates the AssistBar ToT without switching your target.
-      assist_target->FireAssistRequest(true);
+      assist_target->TriggerAssistRequest();  // Triggers internal AssistTarget refresh.
   });
 
   binds_hook->add_bind(255, "Auto Inventory", "AutoInventory", key_category::Commands | key_category::Macros,

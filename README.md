@@ -93,12 +93,16 @@ ___
                    `font <size>`: Sets the font size (8,9,10,12,14,16,20,24,28,32) \
                    `mode <assist | defend>`: Shows target of my target (assist) or who hit my target (defend) \
                    `window <ms>`: Sets time window (in milliseconds) of combat damage history used for targeting information \
-                   `refresh <on | off> [interval_ms]`: Enables/disables a silent auto-poll using /assist of your target
+                   `refresh <on | off> [interval_ms]`: Enables/disables a silent auto-poll using /assist of your target \
+                                                       Setting interval_ms == 0 performs a single poll when switching targets
   - **Example:** `/assistbar position 1000 100` Sets (x, y) = (left, top) = (1000, 100).
   - **Example:** `/assistbar refresh on 5000` Enables a silent /assist poll every 5 seconds.
   - **Description:** Shows the "assist candidate" for your current target (name & health bar) at a configurable
-          on screen position. Uses either damage inference (assist = target of target = who my target last damaged and
-          defend = who last damaged my target), the results of a manual /assist poll, or by an optional auto-poll interval.
+          on screen position. This is tracked using a combination of /assist responses (either normal manual or the optional
+          silent auto-refresh results), damage inference (assist = target of target = who my target last damaged and
+          defend = who last damaged my target), animation inference (mob executes a melee animation at a player), or the
+          the proposed Quarm-specific TargetHoTT update packet. The update sources do have rule-based range limits with
+          Range:DamageMessages = 75, Range:Anims = 135, and ASSIST_RANGE = 250. The ToT color changes at distances > 135.
 
 - `/autobank`
   - **Aliases:** `/autoba`, `/ab`
@@ -298,7 +302,9 @@ ___
 - `/mystats`
   - **Arguments:** `none`, `info`, `<item_link>`
   - **Example:** `/mystats <item_link>` Prints out your current offensive stats if you were holding that item.
-  - **Description:** prints out current stats values (mitigation, avoidance, offense, etc)
+  - **Description:** prints out current stats values (mitigation, avoidance, offense, etc). On servers that send
+    PoP-style item mod2 stats (shielding, spell shield, stun resist, strikethrough, avoidance, accuracy, combat
+    effects, damage shield), it also prints their totals across your equipped items.
 
 - `/nameplate`
   - **Arguments:** `colors`, `concolors`, `targetcolor`, `charselect`, `hideself`, `x`, `hideraidpets`, `showpetownername`, `targetmarker`, `targethealth`, `inlineguild`
@@ -341,7 +347,19 @@ ___
 
 - `/pipeverbose`
   - **Arguments:** `None`
-  - **Description:** toggles on/off extra output raid and group member info fields
+  - **Description:** toggles on/off extra output raid and group member info fields (hp, zone and
+    the `appearance` object)
+
+- `/pipespells`
+  - **Arguments:** `all`, `detrimental`, `off`
+  - **Example:** `/pipespells detrimental`
+  - **Description:** sets which spell actions are sent over the named pipe (default `off`). With no
+    argument it prints the current setting.
+
+- `/pipeconsider`
+  - **Arguments:** `on`, `off`, or none to toggle
+  - **Description:** while a pipe is connected, considers each new NPC target (however it was targeted) so
+    that a `consider` message is sent without printing the consider message to chat.
 
 - `/playerclickthru`
   - **Arguments:** `on`, `off`
@@ -897,6 +915,20 @@ targeting it:
 Both are omitted when there is no pet or its entity can't be found. Unlike `target_loc` there is
 no distance limit, since it is your own pet.
 
+#### Raid and group appearance
+With `/pipeverbose` on, `raid` (type 5) and `group` (type 6) members that are in the zone with you
+carry an `appearance` object describing how they are rendered, so a consumer (a map or replay
+viewer) can draw them as they look in game. All of it is what anyone looking at them sees.
+
+- `race`, `gender`, `texture`, `size` - race, gender, body texture and model size (height scale)
+- `face`, `hair_style`, `hair_color`, `beard_style`, `beard_color` - face and Luclin hair and beard
+- `equipment` - array of 9 values in the same layout as `target_equipment`: the rendered material of
+  the head, chest, arms, wrist, hands, legs and feet slots, then the primary and secondary item types
+- `equipment_colors` - array of 7 values: the tint of each material slot as the client stores it,
+  `0xRRGGBB` in the low 24 bits
+
+`appearance` is omitted, like `spawn_id` and `loc`, for raid members who aren't in the zone.
+
 #### Target descriptors
 The `player` message also describes the current target, so that a consumer can
 tell apart two spawns that share a name but are backed by different server
@@ -940,6 +972,42 @@ what the window itself shows, so a consumer can look the item up in its own data
 ```json
 { "item_id": 13073, "name": "Bone Chips" }
 ```
+
+#### Spell actions
+A `spell` message (type 9) is sent for each spell action the client receives, so a consumer can tie a
+"spell landed" chat message, which names the target but carries no spawn id, to the spawn it landed on.
+
+```json
+{ "spell_id": 1588, "source_id": 567, "source_name": "Soandso", "target_id": 1234, "target_name": "a gnoll pup", "success": true }
+```
+
+- The server sends one message to the caster, the target and nearby clients for every cast attempt,
+  including resists, then a second one with `success` set only to the caster and the target. A
+  bystander therefore only sees `success: false` messages.
+- `source_name`, `target_name` - trimmed names, omitted if the client does not know the spawn
+- `/pipespells` picks what is sent: `off` (default), `detrimental` (spells flagged detrimental only),
+  or `all`. It's off until a user turns it on.
+
+#### Consider events
+A `consider` message (type 10) is sent when the server answers a consider of an NPC (`/consider`, the
+consider key or `/leftclickcon`). The faction standing toward the player is only known to the client
+through these replies, and the chat text is the only other place it shows up.
+
+With `/pipeconsider on`, Zeal considers every new NPC target itself and keeps those replies out of chat,
+so a consumer gets the standing of whatever is targeted without the chat filling with consider messages.
+Considers the player makes still print as usual (so with `/leftclickcon` also on, clicks still print).
+
+```json
+{ "spawn_id": 1234, "name": "a gnoll pup", "faction": 9 }
+```
+
+- `spawn_id` - the spawn id of the NPC that was considered, matching `target_id`
+- `name` - as for the target descriptors
+- `faction` - 1 ally, 2 warmly, 3 kindly, 4 amiable, 5 indifferent, 6 apprehensive, 7 dubious,
+  8 threatening, 9 scowls
+
+The standing is the server's answer at that moment, so it reflects the player's current illusion,
+invisibility, faction buffs and whether the NPC is already engaged. No message is sent for players.
 
 ---
 ### Tick Timer

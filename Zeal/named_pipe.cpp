@@ -149,6 +149,34 @@ static nlohmann::json toJson(const Vec3 &position) {
   return data;
 }
 
+// How a player is rendered, as anyone looking at them sees it: race, gender, model size, face,
+// hair and beard, and the worn equipment with its tints. Lets a consumer draw raid and group
+// members as they look in game rather than guessing.
+static nlohmann::json appearanceJson(const Zeal::GameStructures::Entity *entity) {
+  nlohmann::json data = nlohmann::json::object();
+  data["race"] = entity->Race;      // RACE_x
+  data["gender"] = entity->Gender;  // GENDER_x
+  data["texture"] = entity->Texture;
+  data["size"] = entity->Height;  // Model height / scale.
+  data["face"] = entity->Face;
+  data["hair_style"] = entity->HairStyle;
+  data["hair_color"] = entity->HairColor;
+  data["beard_style"] = entity->BeardStyle;
+  data["beard_color"] = entity->BeardColor;
+  // Same layout as target_equipment: 7 material slots (head, chest, arms, wrist, hands, legs, feet)
+  // followed by the primary and secondary item types.
+  nlohmann::json equipment = nlohmann::json::array();
+  for (int i = 0; i < 7; ++i) equipment.push_back(entity->EquipmentMaterialType[i]);
+  equipment.push_back(entity->EquipmentPrimaryItemType);
+  equipment.push_back(entity->EquipmentSecondaryItemType);
+  data["equipment"] = equipment;
+  // The tint of each of the 7 material slots, as the client stores it (0xRRGGBB in the low 24 bits).
+  nlohmann::json colors = nlohmann::json::array();
+  for (int i = 0; i < 7; ++i) colors.push_back(entity->EquipmentMaterialColor[i]);
+  data["equipment_colors"] = colors;
+  return data;
+}
+
 pipe_data::pipe_data(pipe_data_type _type, std::string _data) {
   data = _data;
   if (Zeal::Game::is_in_game() && Zeal::Game::get_self())
@@ -196,6 +224,7 @@ bool IsPipeConnected(HANDLE hPipe) {
 
 void NamedPipe::main_loop() {
   update_pipe_handles();  // Handle thread synchronization.
+  auto_consider();
 
   if (!is_connected() || pipe_delay.get() <= 0)  // Don't waste cpu time if not connected or disabled.
     return;
@@ -218,6 +247,7 @@ void NamedPipe::main_loop() {
           raid_data["loc"] = toJson(entity->Position);
           raid_data["heading"] = entity->Heading;
           if (pipe_verbose.get()) {
+            raid_data["appearance"] = appearanceJson(entity);
             raid_data["hp_current"] = entity->HpCurrent;
             raid_data["hp_max"] = entity->HpMax;
             raid_data["zone_id"] = entity->ZoneId;
@@ -252,6 +282,7 @@ void NamedPipe::main_loop() {
           group_data["loc"] = toJson(member->Position);
           group_data["heading"] = member->Heading;
           if (pipe_verbose.get()) {
+            group_data["appearance"] = appearanceJson(member);
             group_data["hp_current"] = member->HpCurrent;
             group_data["hp_max"] = member->HpMax;
             group_data["class"] = member->Class;
@@ -497,12 +528,102 @@ void NamedPipe::write_death(const Zeal::Packets::Death_Struct &death) {
   write(death_data.dump(), pipe_data_type::death);
 }
 
+// Sent for each spell action packet (type 231). The server sends one to the caster, the target and the
+// clients near the target for every cast attempt, resists included, and a second one with the success flag
+// only to the caster and the target. The chat log's spell landed messages carry no spawn ids, so this is what
+// lets a consumer tell apart two spawns with the same name.
+void NamedPipe::write_spell_action(const Zeal::Packets::Action_Struct &action) {
+  const int mode = pipe_spells.get();
+  if (mode <= 0) return;
+  const auto *spell = Zeal::Game::get_spell_from_id(action.spell);
+  if (!spell) return;
+  if (mode == 1 && spell->SpellType != 0) return;  // Detrimental only.
+
+  nlohmann::json spell_data = nlohmann::json::object();
+  spell_data["spell_id"] = action.spell;
+  spell_data["source_id"] = action.source;
+  spell_data["target_id"] = action.target;
+  spell_data["success"] = action.buff_unknown == 0x04;
+  const auto *source = Zeal::Game::get_entity_by_id(static_cast<short>(action.source));
+  if (source) spell_data["source_name"] = std::string(Zeal::Game::trim_name(source->Name));
+  const auto *target = Zeal::Game::get_entity_by_id(static_cast<short>(action.target));
+  if (target) spell_data["target_name"] = std::string(Zeal::Game::trim_name(target->Name));
+  write(spell_data.dump(), pipe_data_type::spell);
+}
+
+void NamedPipe::update_pipe_spells(const std::string &mode) {
+  static const char *names[] = {"off", "detrimental", "all"};
+  bool changed = true;
+  if (mode == "off")
+    pipe_spells.set(0);
+  else if (mode == "detrimental")
+    pipe_spells.set(1);
+  else if (mode == "all")
+    pipe_spells.set(2);
+  else {
+    changed = false;
+    if (!mode.empty()) Zeal::Game::print_chat("usage: /pipespells [all | detrimental | off]");
+  }
+  const int value = pipe_spells.get();
+  const char *name = (value >= 0 && value <= 2) ? names[value] : "off";
+  Zeal::Game::print_chat("pipe spells %s %s", changed ? "is now" : "is", name);
+}
+
 // Sent when an item display window is filled (an item link was clicked, or an item was inspected
 // from an inventory, bank, loot or merchant slot).
 void NamedPipe::write_item(int item_id, const std::string &name) {
   if (!is_connected()) return;
   nlohmann::json item_data = {{"item_id", item_id}, {"name", name}};
   write(item_data.dump(), pipe_data_type::item);
+}
+
+void NamedPipe::write_consider(const Zeal::Packets::Consider_Struct &consider) {
+  const auto *ent = Zeal::Game::get_entity_by_id(static_cast<short>(consider.targetid));
+  if (!ent || ent->Type != Zeal::GameEnums::EntityTypes::NPC) return;  // Players always con as ally.
+
+  // The server swaps the four worst standings before sending (apprehensive and scowls, dubious and
+  // threatening), so the client's order is 6 scowls, 7 threatening, 8 dubious, 9 apprehensive.
+  // Undo that so that faction runs from 1 (ally) to 9 (scowls) and a higher number is always worse.
+  int faction = static_cast<int>(consider.faction);
+  if (faction >= 6 && faction <= 9) faction = 15 - faction;
+
+  nlohmann::json consider_data = nlohmann::json::object();
+  consider_data["spawn_id"] = consider.targetid;
+  consider_data["name"] = std::string(Zeal::Game::trim_name(ent->Name));
+  consider_data["faction"] = faction;
+  write(consider_data.dump(), pipe_data_type::consider);
+}
+
+// With /pipeconsider on, considers each new NPC target so that its faction standing reaches the pipe
+// without the player having to /consider it. The reply is kept out of chat (see handle_consider).
+// At most one automatic consider per spawn is in flight: re-targeting a spawn whose reply is still
+// pending (quick A, B, A switching, or the target briefly reading as none) doesn't send another.
+void NamedPipe::auto_consider() {
+  bool enabled = pipe_consider.get() && is_connected() && Zeal::Game::is_in_game();
+  auto *target = enabled ? Zeal::Game::get_target() : nullptr;
+  int target_id = target ? target->SpawnId : 0;
+  if (target_id == last_target_id) return;
+  last_target_id = target_id;
+  if (!target || target == Zeal::Game::get_self() || target->Type != Zeal::GameEnums::EntityTypes::NPC) return;
+
+  ULONGLONG now = GetTickCount64();
+  std::erase_if(auto_considers, [now](const auto &request) { return now - request.second > kAutoConsiderTimeoutMs; });
+  if (auto_considers.count(target_id)) return;  // Still waiting on the reply to the last one.
+  auto_considers[target_id] = now;
+  Zeal::Game::do_consider(target, " ");
+}
+
+// Returns true when the reply answers a consider sent by auto_consider(), in which case the client does
+// not process it, so the consider message isn't printed to chat. Replies to the player's own considers
+// are left alone. Replies carry nothing that says who asked, so a manual consider racing an automatic
+// one may swap which of the two (identical) replies is kept out of chat, but exactly one still prints.
+bool NamedPipe::handle_consider(const Zeal::Packets::Consider_Struct &consider) {
+  if (is_connected()) write_consider(consider);
+  auto request = auto_considers.find(consider.targetid);
+  if (request == auto_considers.end()) return false;
+  bool ours = GetTickCount64() - request->second <= kAutoConsiderTimeoutMs;
+  auto_considers.erase(request);
+  return ours;
 }
 
 void NamedPipe::update_delay(unsigned new_delay) {
@@ -527,6 +648,7 @@ NamedPipe::NamedPipe(ZealService *zeal) {
   zeal->tick->AddTickCallback([this]() { chat_msg(TICK_MESSAGE, 0); });
   zeal->chat_hook->add_print_chat_callback([this](const char *data, int color_index) { chat_msg(data, color_index); });
   zeal->callbacks->AddGeneric([this]() { main_loop(); });
+  zeal->callbacks->AddGeneric([this]() { auto_considers.clear(); }, callback_type::EnterZone);
   zeal->item_displays->add_set_item_callback([this](const Zeal::GameStructures::GAMEITEMINFO *item) {
     write_item(item->ID, std::string(item->Name, strnlen(item->Name, sizeof(item->Name))));
   });
@@ -556,6 +678,11 @@ NamedPipe::NamedPipe(ZealService *zeal) {
                              Zeal::Game::print_chat("pipe verbose is now %s", pipe_verbose.get() ? "on" : "off");
                              return true;
                            });
+  zeal->commands_hook->Add("/pipespells", {}, "sets which spell actions go over the pipe: all, detrimental or off",
+                           [this](std::vector<std::string> &args) {
+                             update_pipe_spells(args.size() > 1 ? args[1] : "");
+                             return true;
+                           });
   zeal->commands_hook->Add("/pipe", {}, "outputs text to a pipe", [this](std::vector<std::string> &args) {
     std::string full_str = ArgsToString(args, " ");
     Zeal::Game::DoPercentConvert(full_str);
@@ -571,7 +698,34 @@ NamedPipe::NamedPipe(ZealService *zeal) {
       [this](UINT opcode, char *buffer, UINT len) {
         if (opcode == Zeal::Packets::DeathDamage && len >= sizeof(Zeal::Packets::Death_Struct) && is_connected())
           write_death(*reinterpret_cast<Zeal::Packets::Death_Struct *>(buffer));
+        // Spell actions, for tying a spell landed chat message to the spawn it landed on (type 231 is a spell).
+        if (opcode == Zeal::Packets::Action && len >= sizeof(Zeal::Packets::Action_Struct) && is_connected()) {
+          const auto *action = reinterpret_cast<const Zeal::Packets::Action_Struct *>(buffer);
+          if (action->type == 231) write_spell_action(*action);
+        }
         return false;  // continue processing
+      },
+      callback_type::WorldMessage);
+  zeal->commands_hook->Add("/pipeconsider", {}, "toggle considering each new NPC target for the pipe, without chat",
+                           [this](std::vector<std::string> &args) {
+                             if (args.size() > 1) {
+                               if (args[1] == "on") {
+                                 pipe_consider.set(true);
+                               } else if (args[1] == "off") {
+                                 pipe_consider.set(false);
+                               }
+                             } else {
+                               pipe_consider.set(!pipe_consider.get());
+                             }
+                             Zeal::Game::print_chat("pipe consider is now %s", pipe_consider.get() ? "on" : "off");
+                             return true;
+                           });
+  // Consider replies. The server only sends the faction standing in reply to a consider, and it reflects
+  // the player's state at that moment (illusions, invisibility, faction buffs, being engaged).
+  zeal->callbacks->AddPacket(
+      [this](UINT opcode, char *buffer, UINT len) {
+        if (opcode != Zeal::Packets::Consider || len < sizeof(Zeal::Packets::Consider_Struct)) return false;
+        return handle_consider(*reinterpret_cast<Zeal::Packets::Consider_Struct *>(buffer));
       },
       callback_type::WorldMessage);
   // zeal->hooks->Add("logtextfile", 0x5240dc, log_hook, hook_type_detour); //receiving this via print chat so we can
