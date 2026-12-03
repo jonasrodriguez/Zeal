@@ -75,6 +75,11 @@ void AutoMonk::handle_damage(const Zeal::Packets::Damage_Struct* dmg) {
   // if (state != State::On || !dmg || dmg->damage <= 0) return;  // Only landed hits count.
   if (state != State::On || !dmg) return;  // Count missed hits too
 
+  // Only react to melee swings, not spell/DoT/AE damage. Melee hits carry spellid == SPELL_UNKNOWN
+  // (0xFFFF, i.e. -1 as INT16); any spell-sourced damage (including mob area spells) carries a real
+  // spell id. This stops mob AE/DoT damage from falsely registering as an attacker.
+  if (dmg->spellid != -1) return;
+
   auto* self = Zeal::Game::get_self();
   if (!self || dmg->target != self->SpawnId) return;  // Not us taking the hit.
   if (dmg->source == self->SpawnId) return;           // Ignore self-inflicted damage.
