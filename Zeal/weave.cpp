@@ -19,21 +19,15 @@ void Weave::enable() {
   state = State::PrimaryOn;
   stored_slot = -1;
   stored_item_id = 0;
-  reequip_requested = false;
   auto self = Zeal::Game::get_self();
   last_attack_timer = (self && self->ActorInfo) ? self->ActorInfo->AttackTimer : 0;
 }
 
 void Weave::disable() {
   enabled = false;
-  // Leave state/stored_* intact: while disabled, tick()'s safety path keeps returning the
-  // primary to its slot until it succeeds, so the weapon is never left stowed.
-  reequip_requested = (state == State::PrimaryOff);
 }
 
 void Weave::reset() {
-  // UI reinit / zone / character select: stop weaving but keep any stashed-item tracking so the
-  // safety re-equip still fires once transactions are allowed again.
   disable();
   last_attack_timer = 0;
 }
@@ -51,29 +45,30 @@ void Weave::tick() {
   auto char_info = Zeal::Game::get_char_info();
   if (!self || !actor_info || !char_info) return;
 
-  // Only weave while actively auto-attacking a target; otherwise keep the weapon equipped.
   if (!Zeal::Game::get_target() || !Zeal::Game::is_autoattacking()) {
     if (state == State::PrimaryOff) try_reequip();
     return;
   }
 
-  // Finish a pending re-equip as fast as possible (retry every tick until it succeeds).
-  if (reequip_requested) {
-    if (try_reequip()) reequip_requested = false;
-    return;
-  }
-
-  // Act only at a swing boundary: AttackTimer changes when a swing fires. Swapping right after a
-  // swing leaves a full weapon/fist delay of headroom, so the swap never straddles a trigger.
+  // Detect a primary swing firing: ActorInfo->AttackTimer advances each time a swing lands.
   DWORD at = actor_info->AttackTimer;
   bool swing_fired = (at != last_attack_timer);
   last_attack_timer = at;
-  if (!swing_fired) return;
+
+  // ms until the next primary swing is due (0 if ready/idle).
+  int time_left = Zeal::Game::get_primary_swing_time_left_ms();
 
   if (state == State::PrimaryOn) {
-    try_unequip();  // Primary just swung -> go to fists for the next swing.
+    // Unequip right after the primary blow lands (max headroom), opening the window for the
+    // now-free offhand to land extra dual-wield hits.
+    if (swing_fired) try_unequip();
   } else {
-    reequip_requested = true;  // Fist just swung -> return the primary (next tick).
+    // Re-equip driven purely by the PRIMARY swing timer: put the weapon back just before the
+    // primary swing comes due, regardless of how many (if any) offhand swings landed in the gap.
+    // While unequipped the timer reflects the (shorter) fist delay; re-equipping before it
+    // elapses rebases the swing timer to the weapon's delay, so the primary blow still lands on
+    // schedule and is never lost. No offhand swing is awaited.
+    if (time_left <= kReequipLeadMs) try_reequip();
   }
 }
 

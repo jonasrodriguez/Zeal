@@ -15,7 +15,8 @@ class Weave {
   void disable();  // Stop weaving and request the primary be returned to its slot.
 
  private:
-  static constexpr int kPrimarySlot = 13;  // Global slot ID of the primary weapon.
+  static constexpr int kPrimarySlot = 13;     // Global slot ID of the primary weapon.
+  static constexpr int kReequipLeadMs = 250;  // Re-equip this long before the primary swing is due.
 
   enum class State { PrimaryOn, PrimaryOff };
 
@@ -28,7 +29,6 @@ class Weave {
   State state = State::PrimaryOn;
   int stored_slot = -1;            // Where the primary was stashed (-1 = none).
   int stored_item_id = 0;          // ID of the stashed primary, for re-equip fallback.
-  bool reequip_requested = false;  // Set at the fist swing boundary; drives the re-equip.
   DWORD last_attack_timer = 0;     // Last seen ActorInfo->AttackTimer, for swing-edge detection.
   ULONGLONG last_error_time = 0;   // Throttles the "no empty slot" failure message.
 };
