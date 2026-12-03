@@ -198,8 +198,7 @@ AutoRanger::AutoRanger(ZealService *zeal) {
             for (int i = 1; i < args_size; ++i) {
                 if (Zeal::String::compare_insensitive(args[i], "snare")) {
                     cast_snare = true;
-                }
-                if (Zeal::String::compare_insensitive(args[i], "buffs")) {
+                } else if (Zeal::String::compare_insensitive(args[i], "buffs")) {
                     cast_buffs = true;
                 }
             }

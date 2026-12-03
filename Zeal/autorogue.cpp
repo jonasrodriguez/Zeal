@@ -19,15 +19,10 @@ bool AutoRogue::start(const std::vector<std::string>& arguments) {
   for (const auto& arg : arguments) {
     if (Zeal::String::compare_insensitive(arg, "clickies")) {
       clickies = true;
-      break;
-    }
-    if (Zeal::String::compare_insensitive(arg, "hide")) {
+    } else if (Zeal::String::compare_insensitive(arg, "hide")) {
       hides = true;
-      break;
-    }
-    if (Zeal::String::compare_insensitive(arg, "hit")) {
+    } else if (Zeal::String::compare_insensitive(arg, "hit")) {
       stop_on_hit = true;
-      break;
     }
   }
 
