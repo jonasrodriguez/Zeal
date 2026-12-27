@@ -61,6 +61,13 @@ void AutoRanger::handle_chat(const char *message, int color_index) {
     last_interval_time = GetTickCount64();
     state = Face;
   }
+
+  if (ChatHelper::stop_assist_listener(message)) {
+    Zeal::Game::print_chat("AutoRanger: Stopping assist.");
+
+    ZealService::get_instance()->autofire->SetAutoFire(false, true);
+    state = Idle;
+  }
 }
 
 void AutoRanger::tick() {

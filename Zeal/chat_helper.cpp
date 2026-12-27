@@ -18,6 +18,14 @@ std::string ChatHelper::assist_listener(const std::string &message) {
   return match[1].str();
 }
 
+bool ChatHelper::stop_assist_listener(const std::string &message) {
+  if (message.empty()) return false;
+
+  std::cmatch match;
+  if (!std::regex_search(message.c_str(), match, STOP_ASSIST_PATTERN)) return false;		
+  return true;
+}
+
 std::string ChatHelper::enrage_listener(const std::string& message) {
   if (message.empty()) return std::string();
 
