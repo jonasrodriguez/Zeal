@@ -32,6 +32,7 @@ class AutoRanger {
   void tick_attack();
 
   void check_buffs();
+  void check_avatar();
 
   void handle_chat(const char *message, int color_index);
 
@@ -43,12 +44,18 @@ class AutoRanger {
   Spell snare{-1, 512, -1, 200};
   Spell eagle{-1, 2599}; // Eagle Eye
   Spell precision{-1, 2594};  // Nature's Precision
+  Spell avatar{-1, 2434};     // Primal bow's avatar
   Spell buff;
   SpellSet spellset{&snare, &eagle, &precision};
   SpellHelper spell_helper;
 
   WORD casting_spell_id = kInvalidSpellId;
   Target current_target = kResetTarget;
+
+  static constexpr int kPrimalBowId = 27326;
+
+  bool rebuff_avatar = false;
+  int primal_bow_slot = -1;
 
   ULONGLONG last_interval_time;
   static constexpr DWORD kCheckIntervalMs = 200;

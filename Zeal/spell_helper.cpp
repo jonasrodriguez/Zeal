@@ -183,7 +183,33 @@ bool SpellHelper::target_out_range(const Spell &spell) {
   return false;
 }
 
-Spell SpellHelper::get_missing_or_fading_buff(const std::vector<Spell> &buffs) {
+bool SpellHelper::is_buff_missing_or_fading(const Spell &buff) {
+  Zeal::GameStructures::GAMECHARINFO *char_info = Zeal::Game::get_char_info();
+
+  std::unordered_map<int, Zeal::GameStructures::_GAMEBUFFINFO *> active_buffs;
+  for (int i = 0; i < char_info->GetMaxBuffs(); i++) {
+    auto *buff_info = char_info->GetBuff(i);
+    if (buff_info) {
+      active_buffs[buff_info->SpellId] = buff_info;
+    }
+  }
+
+  // Check if buff is fading
+  auto it = active_buffs.find(buff.spell_id);
+  if (it != active_buffs.end()) {
+    auto duration = it->second->Ticks * 6;  // Convert ticks to seconds
+    if (duration <= kFadingBuffThreshold) {
+      return true;
+    }
+  } else {
+    // Buff is missing, recast
+    return true;
+  }
+
+  return false;
+}
+
+Spell SpellHelper::get_missing_or_fading_buffs(const std::vector<Spell> &buffs) {
 
   Zeal::GameStructures::GAMECHARINFO *char_info = Zeal::Game::get_char_info();
 

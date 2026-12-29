@@ -46,6 +46,8 @@ void AutoRanger::disable() {
   cast_buffs = false;
   current_target = kResetTarget;
   spell_helper.reset_spells(spellset);
+  rebuff_avatar = false;
+  primal_bow_slot = -1;
 }
 
 void AutoRanger::handle_chat(const char *message, int color_index) {
@@ -80,6 +82,11 @@ void AutoRanger::tick() {
   // Check buffs fading if idle
   if (cast_buffs && state != Buff) {
     check_buffs();
+  }
+
+  // Check if bow's avatar is on
+  if (cast_buffs && state != Buff) {
+    check_avatar();
   }
 
   switch (state) {
@@ -168,11 +175,51 @@ void AutoRanger::tick_buff() {
 }
 
 void AutoRanger::check_buffs() {
-  auto spell = SpellHelper::get_missing_or_fading_buff({eagle, precision});
+  auto spell = SpellHelper::get_missing_or_fading_buffs({eagle, precision});
   if (spell.spell_id != -1) {
     Zeal::Game::print_chat("AutoRanger: Rebuffing...");
     buff = spell;
     state = Buff;
+
+    return;
+  }
+}
+
+void AutoRanger::check_avatar() {
+
+  // Check if primal bow is equipped
+  int slot = Zeal::Game::find_item_in_inventory(kPrimalBowId, true);
+  auto is_primal_equipped = slot == Zeal::GameEnums::EquipSlot::Range + GAME_EQUIPMENT_SLOTS_START;
+
+  // Primal is equipped and we are not rebuffing, do nothing 
+  if (is_primal_equipped && !rebuff_avatar) {
+    return;  
+  }
+  
+  bool is_avatar_missing = SpellHelper::is_buff_missing_or_fading(avatar);
+
+  // Primal is not equipped and avatar is missing, switch to primal bow
+  if (!is_primal_equipped && is_avatar_missing) {
+
+    Zeal::Game::print_chat("AutoRanger: Swapping to Primal bow");
+
+    Zeal::Game::swap_inventory_slot_items_through_cursor(Zeal::GameEnums::EquipSlot::Range + GAME_EQUIPMENT_SLOTS_START, slot, false);
+
+    primal_bow_slot = slot;
+    rebuff_avatar = true;
+    return;
+  }
+
+  // Avatar is buffed and primal is equipped, switch back to normal bow
+  if (is_primal_equipped && !is_avatar_missing) {
+
+    Zeal::Game::print_chat("AutoRanger: Swapping to regular bow");
+
+    Zeal::Game::swap_inventory_slot_items_through_cursor(Zeal::GameEnums::EquipSlot::Range + GAME_EQUIPMENT_SLOTS_START, primal_bow_slot, false);
+
+    primal_bow_slot = -1;
+    rebuff_avatar = false;
+    return;
   }
 }
 

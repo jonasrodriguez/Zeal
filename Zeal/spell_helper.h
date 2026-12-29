@@ -10,7 +10,8 @@ class SpellHelper {
   void search_spells(SpellSet &spellset);
   void reset_spells(SpellSet &spells);
   bool missing_spell(const SpellSet &spells);
-  static Spell get_missing_or_fading_buff(const std::vector<Spell> &buffs);
+  static bool is_buff_missing_or_fading(const Spell &buff);
+  static Spell get_missing_or_fading_buffs(const std::vector<Spell> &buffs);
 
   enum CastResult { Success, GemNotReady, OutOfRange, NotCasting, StillCasting };
   bool cast_spell(const Spell &spell, bool reset_gcd = false);
