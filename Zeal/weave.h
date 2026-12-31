@@ -16,7 +16,7 @@ class Weave {
 
  private:
   static constexpr int kPrimarySlot = 13;     // Global slot ID of the primary weapon.
-  static constexpr int kReequipLeadMs = 250;  // Re-equip this long before the primary swing is due.
+  static constexpr int kReequipLeadMs = 100;  // Re-equip this long before the primary swing is due.
 
   enum class State { PrimaryOn, PrimaryOff };
 

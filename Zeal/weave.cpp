@@ -6,7 +6,7 @@
 #include "zeal.h"
 
 Weave::Weave(ZealService *zeal) {
-  zeal->callbacks->AddGeneric([this]() { tick(); });  // Default callback_type::MainLoop (every tick).
+  zeal->callbacks->AddGeneric([this]() { tick(); });
   zeal->callbacks->AddGeneric([this]() { reset(); }, callback_type::InitUI);
   zeal->callbacks->AddGeneric([this]() { reset(); }, callback_type::EnterZone);
   zeal->callbacks->AddGeneric([this]() { reset(); }, callback_type::CharacterSelect);
@@ -51,24 +51,25 @@ void Weave::tick() {
   }
 
   // Detect a primary swing firing: ActorInfo->AttackTimer advances each time a swing lands.
-  DWORD at = actor_info->AttackTimer;
-  bool swing_fired = (at != last_attack_timer);
-  last_attack_timer = at;
+  DWORD attack_timer = actor_info->AttackTimer;
+  bool swing_fired = (attack_timer != last_attack_timer);
+  last_attack_timer = attack_timer;
 
   // ms until the next primary swing is due (0 if ready/idle).
   int time_left = Zeal::Game::get_primary_swing_time_left_ms();
+  //Zeal::Game::print_chat("Weave: attack_timer=%d, swing_fired=%d, time_left=%d", attack_timer, swing_fired, time_left);
 
-  if (state == State::PrimaryOn) {
+   if (state == State::PrimaryOn) {
     // Unequip right after the primary blow lands (max headroom), opening the window for the
     // now-free offhand to land extra dual-wield hits.
-    if (swing_fired) try_unequip();
+     if (swing_fired) {
+       try_unequip();
+     }
   } else {
-    // Re-equip driven purely by the PRIMARY swing timer: put the weapon back just before the
-    // primary swing comes due, regardless of how many (if any) offhand swings landed in the gap.
-    // While unequipped the timer reflects the (shorter) fist delay; re-equipping before it
-    // elapses rebases the swing timer to the weapon's delay, so the primary blow still lands on
-    // schedule and is never lost. No offhand swing is awaited.
-    if (time_left <= kReequipLeadMs) try_reequip();
+    // Re-equip just before the primary swing comes due.
+    if (time_left <= kReequipLeadMs) {
+      try_reequip();
+    }
   }
 }
 
@@ -95,8 +96,7 @@ bool Weave::try_unequip() {
   stored_slot = empty_slot;
   stored_item_id = item->ID;
   state = State::PrimaryOff;
-  auto self = Zeal::Game::get_self();
-  if (self && self->ActorInfo) last_attack_timer = self->ActorInfo->AttackTimer;
+
   return true;
 }
 
@@ -119,7 +119,6 @@ bool Weave::try_reequip() {
   state = State::PrimaryOn;
   stored_slot = -1;
   stored_item_id = 0;
-  auto self = Zeal::Game::get_self();
-  if (self && self->ActorInfo) last_attack_timer = self->ActorInfo->AttackTimer;
+
   return true;
 }
