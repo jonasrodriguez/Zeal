@@ -2286,6 +2286,26 @@ int find_empty_inventory_slot(Zeal::GameStructures::GAMECHARINFO *char_info, Zea
   return -1;
 }
 
+int get_primary_swing_delay_ms() {
+  // Mainhand portion of get_attack_timer_gauge() (labels.cpp). The skilldict table at 0x007f7aec
+  // comes from the client's DoProcessTime().
+  auto self = get_self();
+  auto char_info = get_char_info();
+  if (!self || !char_info) return 0;
+
+  UINT attack_delay = 0;
+  auto primary_item = char_info->InventoryItem[12];        // Primary slot (global slot 13).
+  if (!primary_item || !primary_item->Common.AttackDelay)  // No weapon or not a weapon -> fists.
+    attack_delay = get_hand_to_hand_delay() * 100;
+  else if (primary_item->Common.Skill < 6 || primary_item->Common.Skill == 0x2d)
+    attack_delay = primary_item->Common.AttackDelay * 100;
+  else if (primary_item->Common.Skill == 0x16)  // Hand-to-hand skilldict lookup.
+    attack_delay = reinterpret_cast<UINT **>(0x007f7aec)[primary_item->Common.AttackDelay][1];
+
+  if (attack_delay) attack_delay = self->ModifyAttackSpeed(attack_delay, false);
+  return static_cast<int>(attack_delay);
+}
+
 int get_primary_swing_time_left_ms() {
   // Mainhand portion of get_attack_timer_gauge() (labels.cpp). The skilldict table at 0x007f7aec
   // and the ready flag at 0x007cd844 come from the client's DoProcessTime().

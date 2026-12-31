@@ -61,19 +61,21 @@ void Weave::tick() {
   BYTE last_attack = actor_info->LastAttack;
   bool primary_hit_landed = swing_fired && last_attack != kLastAttackNone && last_attack != kLastAttackRanged;
 
-  // ms until the next primary swing is due (0 if ready/idle).
-  int time_left = Zeal::Game::get_primary_swing_time_left_ms();
-  //Zeal::Game::print_chat("Weave: attack_timer=%d, swing_fired=%d, last_attack=%d, time_left=%d", attack_timer, swing_fired, last_attack, time_left);
+  //Zeal::Game::print_chat("Weave: attack_timer=%d, swing_fired=%d, last_attack=%d, state=%d, until_reequip=%lld",
+  //                       attack_timer, swing_fired, last_attack, (int)state,
+  //                       state == State::PrimaryOff ? (long long)(reequip_deadline_tick - GetTickCount64()) : 0);
 
   if (state == State::PrimaryOn) {
-    // Unequip right after the primary blow lands (max headroom), opening the window for the
-    // now-free offhand to land extra dual-wield hits.
+    // Unequip right after the primary blow lands (max headroom), opening the window for the fists to
+    // land extra fast swings before the weapon comes back for its next blow.
     if (primary_hit_landed) {
       try_unequip();
     }
   } else {
-    // Re-equip just before the primary swing comes due.
-    if (time_left <= kReequipLeadMs) {
+    // Re-equip once the wall-clock deadline (set at stow time) is reached. This is immune to the
+    // server-driven fist swings that reset ActorInfo->AttackTimer, which is why we don't poll the
+    // live swing-time-left here.
+    if (GetTickCount64() >= reequip_deadline_tick) {
       try_reequip();
     }
   }
@@ -102,6 +104,13 @@ bool Weave::try_unequip() {
   stored_slot = empty_slot;
   stored_item_id = item->ID;
   state = State::PrimaryOff;
+
+  // Schedule the re-equip to land kReequipLeadMs before the next (fist) swing would, matching the
+  // old fist-timer intent but off a wall clock so server fist swings can't starve it. With the slot
+  // now empty, get_primary_swing_delay_ms() returns the fist delay. Clamp to avoid the past.
+  int fist_delay = Zeal::Game::get_primary_swing_delay_ms();
+  int dwell = fist_delay > kReequipLeadMs ? fist_delay - kReequipLeadMs : 0;
+  reequip_deadline_tick = GetTickCount64() + dwell;
 
   return true;
 }

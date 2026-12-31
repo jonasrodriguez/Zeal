@@ -309,6 +309,9 @@ int find_empty_inventory_slot(Zeal::GameStructures::GAMECHARINFO *char_info, Zea
 // Returns the milliseconds remaining until the next primary (mainhand) auto-attack swing, haste
 // applied, or 0 if the swing timer is idle/ready. Mirrors the mainhand logic of the attack gauge.
 int get_primary_swing_time_left_ms();
+// Returns the full haste-adjusted swing delay (ms) of the currently equipped primary weapon (or
+// fists if none/not a weapon), independent of where the swing timer currently is.
+int get_primary_swing_delay_ms();
 enum class SortType { Ascending, Descending, Toggle };
 void sort_list_wnd(Zeal::GameUI::ListWnd *list_wnd, int sort_column, SortType sort_type = SortType::Ascending);
 short total_spell_affects(Zeal::GameStructures::GAMECHARINFO *char_info, BYTE affect_type, BYTE a3,

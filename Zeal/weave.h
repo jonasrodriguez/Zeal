@@ -33,5 +33,6 @@ class Weave {
   int stored_slot = -1;           // Where the primary was stashed (-1 = none).
   int stored_item_id = 0;         // ID of the stashed primary, for re-equip fallback.
   DWORD last_attack_timer = 0;    // Last seen ActorInfo->AttackTimer, for swing-edge detection.
+  ULONGLONG reequip_deadline_tick = 0;  // GetTickCount64() at/after which the stowed primary goes back.
   ULONGLONG last_error_time = 0;  // Throttles the "no empty slot" failure message.
 };
