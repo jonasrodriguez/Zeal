@@ -102,6 +102,7 @@ class ZealService {
   std::unique_ptr<class AutoEnchanter> auto_enchanter = nullptr;
   std::unique_ptr<class AutoMelee> auto_melee = nullptr;
   std::unique_ptr<class AutoCleric> autoc_cleric = nullptr;
+  std::unique_ptr<class AutoMonk> auto_monk = nullptr;
 
   // Helpers
   std::unique_ptr<class AutoAbility> auto_ability = nullptr;

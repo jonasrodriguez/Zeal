@@ -23,9 +23,7 @@ void Weave::enable() {
   last_attack_timer = (self && self->ActorInfo) ? self->ActorInfo->AttackTimer : 0;
 }
 
-void Weave::disable() {
-  enabled = false;
-}
+void Weave::disable() { enabled = false; }
 
 void Weave::reset() {
   disable();
@@ -46,6 +44,8 @@ void Weave::tick() {
   if (!self || !actor_info || !char_info) return;
 
   if (!Zeal::Game::get_target() || !Zeal::Game::is_autoattacking()) {
+    // Keep the baseline current while idle so resuming combat doesn't look like a fresh swing edge.
+    last_attack_timer = actor_info->AttackTimer;
     if (state == State::PrimaryOff) try_reequip();
     return;
   }
@@ -55,16 +55,22 @@ void Weave::tick() {
   bool swing_fired = (attack_timer != last_attack_timer);
   last_attack_timer = attack_timer;
 
+  // Confirm the edge was really a melee blow with the weapon in hand, not a ranged shot or a
+  // non-swing timer bump: ActorInfo->LastAttack reports the last swing type. Because we only reach
+  // this in PrimaryOn (weapon equipped), a confirmed melee edge is a landed primary-weapon hit.
+  BYTE last_attack = actor_info->LastAttack;
+  bool primary_hit_landed = swing_fired && last_attack != kLastAttackNone && last_attack != kLastAttackRanged;
+
   // ms until the next primary swing is due (0 if ready/idle).
   int time_left = Zeal::Game::get_primary_swing_time_left_ms();
-  //Zeal::Game::print_chat("Weave: attack_timer=%d, swing_fired=%d, time_left=%d", attack_timer, swing_fired, time_left);
+  //Zeal::Game::print_chat("Weave: attack_timer=%d, swing_fired=%d, last_attack=%d, time_left=%d", attack_timer, swing_fired, last_attack, time_left);
 
-   if (state == State::PrimaryOn) {
+  if (state == State::PrimaryOn) {
     // Unequip right after the primary blow lands (max headroom), opening the window for the
     // now-free offhand to land extra dual-wield hits.
-     if (swing_fired) {
-       try_unequip();
-     }
+    if (primary_hit_landed) {
+      try_unequip();
+    }
   } else {
     // Re-equip just before the primary swing comes due.
     if (time_left <= kReequipLeadMs) {

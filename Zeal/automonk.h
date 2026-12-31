@@ -8,24 +8,25 @@
 
 #include "button_helper.h"
 
-class AutoMonk : public IAutoMelee {
+class AutoMonk {
  public:
-  AutoMonk() = default;
-  ~AutoMonk() override;
+  AutoMonk(class ZealService *zeal);
+  ~AutoMonk();
 
-  bool start(const std::vector<std::string> &arguments) override;
-  void tick() override;
+  void enable();
+  void disable();
 
-  const char *name() const override { return "monk"; }
+  bool start(const std::vector<std::string> &arguments);
 
-  void handle_damage(const Zeal::Packets::Damage_Struct *dmg) override;
-  void handle_chat(const std::string &message) override;
+  void handle_damage(const Zeal::Packets::Damage_Struct *dmg);
 
  private:
-  enum class State { Off, On };
 
   bool find_hotbuttons();
-  State state = State::Off;
+  void tick();
+  void handle_chat(const char *message, int color_index);
+
+  bool auto_monk = false;
 
   bool clickies = false;
   bool stop_on_hit = false;

@@ -1,8 +1,11 @@
 #include "automonk.h"
 
+#include "callbacks.h"
+#include "chat.h"
+#include "commands.h"
 #include "game_addresses.h"
 #include "game_functions.h"
-#include "game_packets.h"
+#include "hook_wrapper.h"
 #include "string_util.h"
 #include "weave.h"
 #include "zeal.h"
@@ -12,31 +15,35 @@
 // Forward declaration from commands.cpp - executes a command bypassing the detour.
 void ForwardCommand(std::string cmd);
 
-bool AutoMonk::start(const std::vector<std::string>& arguments) {
-  state = State::On;
-  clickies = false;
-  stop_on_hit = false;
-  weave_enabled = false;
-  for (const auto& arg : arguments) {
-    if (Zeal::String::compare_insensitive(arg, "clickies")) {
-      clickies = true;
-    } else if (Zeal::String::compare_insensitive(arg, "hit")) {
-      stop_on_hit = true;
-    } else if (Zeal::String::compare_insensitive(arg, "weave")) {
-      weave_enabled = true;
-    }
+void AutoMonk::enable() {
+
+  bool buttons = find_hotbuttons();
+  if (!buttons) {
+    disable();
+    return;
   }
+
+  auto_monk = true;
 
   if (weave_enabled) {
     ZealService::get_instance()->weave->enable();
   }
 
-  return find_hotbuttons();
+  Zeal::Game::print_chat("Automonk habilitado: Weave: %s, Clickies: %s, Stop on Hit: %s", 
+      weave_enabled ? "ON" : "OFF",
+      clickies ? "ON" : "OFF",
+      stop_on_hit ? "ON" : "OFF");
 }
 
-AutoMonk::~AutoMonk() {
+void AutoMonk::disable() {
   if (weave_enabled) ZealService::get_instance()->weave->disable();
+  auto_monk = false;
+  clickies = false;
+  stop_on_hit = false;
+  weave_enabled = false;
 }
+
+
 
 bool AutoMonk::find_hotbuttons() {
   if (!ButtonHelper::find_hotbuttons(buttons)) {
@@ -52,9 +59,9 @@ bool AutoMonk::find_hotbuttons() {
   return true;
 }
 
-void AutoMonk::handle_chat(const std::string& message) {
+void AutoMonk::handle_chat(const char* message, int color_index) {
   return;  // Disabled for now, we will use the damage hook instead
-  if (state != State::On) return;
+  if (!auto_monk) return;
   if (!Zeal::Game::get_target() || !Zeal::Game::is_autoattacking()) return;
 
   auto enraged = ChatHelper::enrage_listener(message);
@@ -72,8 +79,8 @@ void AutoMonk::handle_chat(const std::string& message) {
 }
 
 void AutoMonk::handle_damage(const Zeal::Packets::Damage_Struct* dmg) {
-  // if (state != State::On || !dmg || dmg->damage <= 0) return;  // Only landed hits count.
-  if (state != State::On || !dmg) return;  // Count missed hits too
+  // if (!auto_monk || !dmg || dmg->damage <= 0) return;  // Only landed hits count.
+  if (!auto_monk || !dmg) return;  // Count missed hits too
 
   // Only react to melee swings, not spell/DoT/AE damage. Melee hits carry spellid == SPELL_UNKNOWN
   // (0xFFFF, i.e. -1 as INT16); any spell-sourced damage (including mob area spells) carries a real
@@ -162,3 +169,49 @@ void AutoMonk::tick() {
   }
 }
 
+AutoMonk::AutoMonk(ZealService* zeal) {
+  // Disable on zone transitions and character select.
+  zeal->callbacks->AddGeneric([this]() { disable(); }, callback_type::CharacterSelect);
+  zeal->callbacks->AddGeneric([this]() { disable(); }, callback_type::EndMainLoop);
+  zeal->callbacks->AddGeneric([this]() { disable(); }, callback_type::EnterZone);
+
+  // Hook all printed chat lines to match for combat data
+  zeal->chat_hook->add_print_chat_callback(
+      [this](const char* msg, int color_index) { return handle_chat(msg, color_index); });
+
+  // Poll on each main loop iteration (same pattern as autoability).
+  zeal->callbacks->AddGeneric([this]() { tick(); });
+
+  zeal->commands_hook->Add("/automonk", {"/monk"}, "Autokick and epic haste recast",
+        [this](std::vector<std::string>& args) {
+            int args_size = args.size();
+            clickies = false;
+            stop_on_hit = false;
+            weave_enabled = false;
+
+            if (args_size > 1) {
+                if (Zeal::String::compare_insensitive(args[1], "off")) {
+                    Zeal::Game::print_chat("AutoMonk disabled.");
+                    disable();
+                    return true;
+                }
+
+                for (int i = 1; i < args_size; ++i) {
+                    if (Zeal::String::compare_insensitive(args[i], "clickies")) {
+                        clickies = true;
+                    } else if (Zeal::String::compare_insensitive(args[i], "weave")) {
+                      weave_enabled = true;
+                    } else if (Zeal::String::compare_insensitive(args[i], "hit")) {
+                      stop_on_hit = true;
+                    }
+                }
+            }
+
+            enable();
+            return true;
+        });
+}
+
+AutoMonk::~AutoMonk() {
+  if (weave_enabled) ZealService::get_instance()->weave->disable();
+}

@@ -72,6 +72,7 @@
 #include "autoenchanter.h"
 #include "automelee.h"
 #include "autocleric.h"
+#include "automonk.h"
 
 // Helpers
 #include "autoability.h"
@@ -206,6 +207,7 @@ ZealService::ZealService() {
   auto_mage = MakeCheckedUnique(AutoMage);
   auto_enchanter = MakeCheckedUnique(AutoEnchanter);
   auto_ranger = MakeCheckedUnique(AutoRanger);
+  auto_monk = MakeCheckedUnique(AutoMonk);
 
   // Helper
   auto_ability = MakeCheckedUnique(AutoAbility);
